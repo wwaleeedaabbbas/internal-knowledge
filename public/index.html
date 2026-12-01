@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Internal Knowledge Assistant | Pixel AI Solutions</title>
+  <meta name="description" content="Internal knowledge assistant interactive workflow demo by Pixel AI Solutions. Sample data only.">
+  <link rel="icon" href="/pixel-p.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="pxd pxd-brand">
+    <a href="https://pixelaisolutions.com"><img src="/pixel-p.svg" width="25" height="40" alt="">Pixel AI Solutions</a>
+    <a class="pxd-back" href="https://pixelaisolutions.com/services#internal-knowledge-video">&larr; Back to services</a>
+  </header>
+
+  <main class="pxd">
+    <section class="pxd-hero">
+      <span class="pxd-badge">Mock demo &middot; sample data</span>
+      <h1>Ask once. Get the answer, its source, and only what you are allowed to see.</h1>
+      <p>Try an internal knowledge assistant. Ask questions as different people, open the source behind each answer, then switch to the owner and the admin to see outdated documents, unanswered questions and connected sources.</p>
+    </section>
+    <ol class="pxd-steps"><li>Choose who you are</li><li>Ask, check the source, test the permissions</li><li>See what needs updating</li></ol>
+    <p class="pxd-sample-note">This demo runs on invented data (Northbridge Engineering Services and its fictional staff) with a fixed sample date of 1 Dec 2026. The assistant here finds answers with simple word matching and a small synonym list, and writes no new text: it shows approved passages. It is not a language model, there is no server, and nothing you type leaves your browser. A live assistant connects your own documents, chat and support tools, follows your existing permissions, and can use a language model with the same rules.</p>
+
+    <div class="pxd-columns">
+      <aside class="pxd-panel" aria-labelledby="who-title">
+        <h2 id="who-title">1. Who are you?</h2>
+        <div class="pxd-roles" id="roles" role="group" aria-label="Asking as"></div>
+        <p class="pxd-small" id="role-note"></p>
+        <h3>Your brand colour</h3>
+        <div class="pxd-swatches" id="swatches" role="group" aria-label="Assistant brand colour"></div>
+        <h3>Guided walk-throughs</h3>
+        <div class="pxd-list" id="scenarios"></div>
+        <div class="pxd-actions"><button type="button" class="pxd-secondary" id="reset">Reset the demo</button></div>
+      </aside>
+
+      <section class="pxd-stage" aria-label="Internal knowledge assistant">
+        <div class="pxd-caption" id="caption" role="status" aria-live="polite" hidden></div>
+        <div class="ka" id="portal"></div>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

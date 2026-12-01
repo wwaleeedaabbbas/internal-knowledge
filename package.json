@@ -1,0 +1,11 @@
+{
+  "name": "internal-knowledge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pixel AI Solutions: internal knowledge assistant interactive demo (static, sample data)",
+  "scripts": {
+    "test": "node --test tests/engine.test.mjs",
+    "start": "node scripts/dev-server.mjs"
+  }
+}
