@@ -12,6 +12,7 @@ export const SOURCES = {
   wiki: { label: 'Team wiki', kind: 'Documents' },
   chat: { label: 'Team chat (approved channels)', kind: 'Messages' },
   support: { label: 'Support records', kind: 'Support' },
+  uploads: { label: 'Added documents', kind: 'Documents' },
 };
 export const GROUPS = { all: 'All staff', engineering: 'Engineering', hr: 'HR only' };
 
@@ -121,7 +122,7 @@ export const canRead = (S, user, d) => !d.retired && S.sources[d.source] && (d.a
 
 // ---- state
 export function newState() {
-  const S = { docs: seedDocs(), sources: { policies: true, wiki: true, chat: true, support: true }, threads: {}, gaps: [], flagged: [], requests: [], stale: { 'd-exp-old': 6, 'd-laptop': 4 }, audit: [], seq: 0, clock: 9 * 60 + 14 };
+  const S = { docs: seedDocs(), sources: { policies: true, wiki: true, chat: true, support: true, uploads: true }, threads: {}, gaps: [], flagged: [], requests: [], stale: { 'd-exp-old': 6, 'd-laptop': 4 }, audit: [], seq: 0, clock: 9 * 60 + 14 };
   for (const u of Object.keys(USERS)) S.threads[u] = [];
   const q = 'Is there a gym or wellness allowance?'; S.gaps.push({ key: keyOf(q), q, asks: 3, askers: ['Amira Khan', 'Dev Patel'], status: 'open', first: 'Last week' });
   S.audit.push(
@@ -321,3 +322,105 @@ export function runStep(S, st) {
   if (st.action === 'request') { const t = S.threads[st.as].at(-1); payload.id = t?.id; }
   return act(S, st.as, st.action, payload);
 }
+
+
+// ---- documents people add (pasted or uploaded), chunked into passages
+export const MAX_DOC_CHARS = 60000;
+export const MAX_DOCS = 12;
+export function chunk(text, size = 700) {
+  const clean = String(text).replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  const paras = clean.split(/\n\s*\n/).map((x) => x.replace(/\n/g, ' ').trim()).filter(Boolean); const out = []; let cur = '';
+  for (const para of paras) {
+    const sents = para.length > size ? para.split(/(?<=[.!?])\s+/) : [para];
+    for (const s_ of sents) {
+      if ((cur + ' ' + s_).trim().length > size && cur) { out.push(cur.trim()); cur = ''; }
+      if (s_.length > size) { for (let i = 0; i < s_.length; i += size) out.push(s_.slice(i, i + size)); continue; }
+      cur = (cur + ' ' + s_).trim();
+    }
+    if (cur.length > size * .6) { out.push(cur.trim()); cur = ''; }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+export function addDocument(S, user, { title, text, access = 'all', id = null }) {
+  title = String(title ?? '').trim().slice(0, 90); text = String(text ?? '');
+  if (title.length < 2) return { ok: false, reason: 'Give the document a title.' };
+  if (text.trim().length < 40) return { ok: false, reason: 'The document needs some text (at least 40 characters).' };
+  if (text.length > MAX_DOC_CHARS) text = text.slice(0, MAX_DOC_CHARS);
+  if (!GROUPS[access]) return { ok: false, reason: 'Choose who can open it.' };
+  if (access !== 'all' && !user.groups.includes(access) && user.type !== 'admin') return { ok: false, reason: 'You can only share documents with groups you belong to.' };
+  if (S.docs.filter((d) => d.source === 'uploads').length >= MAX_DOCS) return { ok: false, reason: `This demo keeps up to ${MAX_DOCS} added documents. Remove one first.` };
+  const docId = id || `u-${Date.now().toString(36)}-${++S.seq}`;
+  const parts = chunk(text).map((t, i) => ({ id: `${docId}-p${i + 1}`, topic: `${docId}-p${i + 1}`, keywords: '', text: t }));
+  S.docs.push({ id: docId, title, source: 'uploads', access, owner: user.name, updated: TODAY, reviewMonths: 12, passages: parts, retired: false, added: { by: user.id, chars: text.length, text } });
+  log(S, user, 'publish', `Added "${title}" (${parts.length} passage${parts.length === 1 ? '' : 's'}), open to ${GROUPS[access]}.`);
+  return { ok: true, id: docId, message: `"${title}" added: ${parts.length} passage${parts.length === 1 ? '' : 's'}, open to ${GROUPS[access]}.` };
+}
+
+export function removeDocument(S, user, docId) {
+  const i = S.docs.findIndex((d) => d.id === docId && d.source === 'uploads');
+  if (i < 0) return { ok: false, reason: 'That document is not one of the added documents.' };
+  const d = S.docs[i];
+  if (user.type !== 'admin' && d.owner !== user.name) return blocked(S, user, `${user.short} tried to remove "${d.title}". Only the person who added it or the admin can.`);
+  S.docs.splice(i, 1); log(S, user, 'retire', `Removed the added document "${d.title}".`);
+  return { ok: true, message: `"${d.title}" removed.` };
+}
+
+// ---- ranked search (BM25 over stems and synonyms), used to pick the passages the AI may read
+function conceptList(text) { const out = []; for (const w of words(text)) { if (STOP.has(w)) continue; const s_ = stem(w); if (s_) out.push(SYN.get(s_) || s_); } return out; }
+
+export function search(S, user, q, k = 6, visible = true) {
+  const qc = [...new Set(conceptList(q))]; if (!qc.length) return [];
+  const pool = [];
+  for (const d of S.docs) {
+    if (!S.sources[d.source] || d.retired) continue;
+    const open = d.access === 'all' || user.groups.includes(d.access);
+    if (open !== visible) continue;
+    for (const p of d.passages) pool.push({ doc: d, p, toks: conceptList(`${d.title} ${p.keywords} ${p.keywords} ${p.text}`) });
+  }
+  if (!pool.length) return [];
+  const N = pool.length, avg = pool.reduce((a, x) => a + x.toks.length, 0) / N, df = new Map();
+  for (const x of pool) for (const c of new Set(x.toks)) df.set(c, (df.get(c) || 0) + 1);
+  const k1 = 1.4, b = 0.7, out = [];
+  for (const x of pool) {
+    let sc = 0, hit = 0; const tf = new Map();
+    for (const c of x.toks) tf.set(c, (tf.get(c) || 0) + 1);
+    for (const c of qc) {
+      const f = tf.get(c) || 0; if (!f) continue; hit++;
+      const idf = Math.log(1 + (N - df.get(c) + 0.5) / (df.get(c) + 0.5));
+      sc += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * x.toks.length / avg));
+    }
+    if (hit) out.push({ doc: x.doc, p: x.p, score: sc, coverage: hit / qc.length });
+  }
+  return out.filter((x) => x.coverage >= 0.34 && x.score >= 0.8)
+    .sort((a, b_) => b_.score - a.score || (b_.doc.updated > a.doc.updated ? 1 : -1)).slice(0, k);
+}
+
+// ---- record an answer written outside the engine (the AI), with the same checks and audit trail as a rule-based answer
+export function record(S, user, q, res) {
+  q = String(q ?? '').trim(); const id = `q${++S.seq}`; const key = keyOf(q);
+  if (res.status === 'answered') {
+    const used = [...new Set(res.sources.filter((s_) => !s_.superseded).map((s_) => s_.docId))].map((i) => S.docs.find((d) => d.id === i)).filter(Boolean);
+    for (const d of used) {
+      if (docState(d).state !== 'outdated') continue;
+      S.stale[d.id] = (S.stale[d.id] || 0) + 1;
+      if (!res.notes.some((n) => n.doc === d.id)) res.notes.push({ kind: 'warn', doc: d.id, text: `"${d.title}" is past its review date (last reviewed ${fmtDate(d.updated)}). Check with ${d.owner} before relying on it.` });
+    }
+    const g = S.gaps.find((x) => x.key === key && x.status === 'open');
+    if (g) { g.status = 'resolved'; g.resolvedBy = 'Now answered by ' + (used[0]?.title || 'an approved document'); }
+    log(S, user, 'ask', `Asked: "${q}" Answered${res.provider ? ` by ${res.provider}` : ''} from ${used.map((d) => d.title).join(', ') || 'approved documents'}.`);
+  } else if (res.status === 'restricted') {
+    log(S, user, 'blocked', `Asked: "${q}" A restricted document matched; nothing was shared.`);
+  } else {
+    const g = S.gaps.find((x) => x.key === key && x.status === 'open');
+    if (g) { g.asks++; if (!g.askers.includes(user.name)) g.askers.push(user.name); }
+    else S.gaps.push({ key, q, asks: 1, askers: [user.name], status: 'open', first: 'Today' });
+    log(S, user, 'gap', `Asked: "${q}" No approved answer, added to unanswered questions.`);
+  }
+  S.threads[user.id].push({ id, q, res, feedback: null });
+  return { ok: true, id, res };
+}
+
+export const passageView = (x) => srcView(x.doc, x.p);
+export const restrictedGroup = (x) => GROUPS[x.doc.access];
