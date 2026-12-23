@@ -37,6 +37,6 @@ export default async function handler(req, res) {
     const answer = clip(j.answer, 900).replace(/\[(\d+)\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= passages.length ? m : ''));
     return send(res, 200, { ok: true, provider: out.provider, model: out.model, answer, citations: cites, not_found: Boolean(j.not_found) || !cites.length, confidence: ['high', 'medium', 'low'].includes(j.confidence) ? j.confidence : 'medium', follow_ups: (Array.isArray(j.follow_ups) ? j.follow_ups : []).slice(0, 2).map((f) => clip(f, 120)) });
   } catch (e) {
-    return send(res, 502, { ok: false, reason: 'ai_unavailable' });
+    return send(res, 502, { ok: false, reason: 'ai_unavailable', why: e.details });
   }
 }
