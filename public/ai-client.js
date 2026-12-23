@@ -6,14 +6,14 @@ export const MAX_FILE_MB = 4;
 
 export async function aiStatus() {
   try {
-    const r = await fetch('/api/ai', { cache: 'no-store' }); if (!r.ok) return { live: false };
+    const r = await fetch('api/ai', { cache: 'no-store' }); if (!r.ok) return { live: false };
     const j = await r.json(); const p = j.providers || {};
     return { live: Boolean(p.bedrock || p.openrouter || p.gemini), label: p.bedrock ? 'Claude' : p.openrouter ? 'OpenRouter' : p.gemini ? 'Gemini' : null };
   } catch { return { live: false }; }
 }
 
 export async function aiAnswer(payload) {
-  const r = await fetch('/api/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'answer', ...payload }) });
+  const r = await fetch('api/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'answer', ...payload }) });
   let j = {}; try { j = await r.json(); } catch { /* not JSON */ }
   if (!r.ok || !j.ok) { const e = new Error(j.reason || `http_${r.status}`); e.reason = j.reason || `http_${r.status}`; throw e; }
   return j;
