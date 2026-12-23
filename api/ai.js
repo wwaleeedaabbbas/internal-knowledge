@@ -1,8 +1,8 @@
 // POST /api/ai {task:'answer', question, history, passages} -> grounded answer with citations. GET /api/ai -> which providers are set up.
 // The browser only ever sends passages the current user is allowed to read; restricted documents never reach this function.
-import { callLLM, parseJSON, allow, readBody, send, clip, clientIp, sameOrigin, providers } from './_llm.js';
+import { callLLM, parseJSON, allow, readBody, send, clip, clientIp, sameOrigin, providers, hasProvider } from './_llm.js';
 
-export const config = { maxDuration: 30 };
+export const config = { maxDuration: 60 };
 
 const SYSTEM = `You are "Ask Northbridge", the internal knowledge assistant for a company.
 Rules:
@@ -18,7 +18,7 @@ export default async function handler(req, res) {
   if (req.method === 'GET') return send(res, 200, { ok: true, providers: providers() });
   if (req.method !== 'POST') return send(res, 405, { ok: false, reason: 'method' });
   if (!sameOrigin(req)) return send(res, 403, { ok: false, reason: 'origin' });
-  const p = providers(); if (!p.gemini && !p.openrouter) return send(res, 503, { ok: false, reason: 'no_key' });
+  if (!hasProvider()) return send(res, 503, { ok: false, reason: 'no_key' });
   if (!allow(clientIp(req))) return send(res, 429, { ok: false, reason: 'rate_limited' });
   let body; try { body = await readBody(req); } catch { return send(res, 400, { ok: false, reason: 'bad_body' }); }
   if (body.task !== 'answer') return send(res, 400, { ok: false, reason: 'task' });
