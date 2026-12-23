@@ -240,7 +240,7 @@ function libraryPanel() {
   return [
     addCard(),
     h('div', { class: 'ka-card' }, h('h3', null, 'Connected sources'), h('p', { class: 'ka-sub' }, admin ? 'Turn a source off and its content leaves the answers straight away.' : 'Only connected, approved sources can answer questions.'),
-      Object.entries(SOURCES).map(([id, s]) => { const n = S.docs.filter((d) => d.source === id && !d.retired).length; return h('div', { class: 'ka-row' }, h('div', { class: 'grow' }, h('strong', null, s.label), h('small', null, `${s.kind} · ${n} item${n === 1 ? '' : 's'}`)),
+      Object.entries(SOURCES).map(([id, s]) => { const n = S.docs.filter((d) => d.source === id && !d.retired).length; return h('div', { class: 'ka-row', 'data-item': id }, h('div', { class: 'grow' }, h('strong', null, s.label), h('small', null, `${s.kind} · ${n} item${n === 1 ? '' : 's'}`)),
         chip(S.sources[id] ? 'ok' : 'bad', S.sources[id] ? 'Connected' : 'Disconnected'),
         admin ? h('button', { type: 'button', class: 'ka-btn ghost small', onclick: () => run('source', { source: id, on: !S.sources[id] }) }, S.sources[id] ? 'Disconnect' : 'Connect') : null); })),
     h('div', { class: 'ka-card' }, h('h3', null, staff() ? 'All documents' : 'Documents you can open'), staff() ? h('p', { class: 'ka-sub' }, 'You can see that restricted documents exist, but not what they say.') : null,
@@ -287,15 +287,16 @@ async function walk(sc) {
   for (let i = 0; i < sc.steps.length; i++) {
     const st = sc.steps[i]; who = st.as; tab = st.tab || tab; toast = null; viewer = null; stick = true;
     const cap = $('caption'); cap.hidden = false; cap.replaceChildren(h('small', null, `${sc.title} · step ${i + 1} of ${sc.steps.length}`), st.caption);
-    render(); await wait(1500); if (my !== token) return;
+    render(); await PXT.lead(st); if (my !== token) return;
     const res = runStep(S, st);
     if (res.ok && res.doc) viewer = res.doc; else if (st.action && st.action !== 'ask') toast = { ok: res.ok, text: res.ok ? res.message : res.reason };
     if (!res.ok && st.action) toast = { ok: false, text: res.reason };
-    stick = true; render(); await wait(2400); if (my !== token) return;
+    stick = true; render(); await PXT.hold(); if (my !== token) return;
   }
-  const cap = $('caption'); cap.replaceChildren(h('small', null, 'Walk-through finished'), 'Now try it yourself: ask your own question, add a document in the Library, or switch people on the left.'); render();
+  const cap = $('caption'); cap.replaceChildren(h('small', null, 'Walk-through finished'), 'Now try it yourself: ask your own question, add a document in the Library, or switch people.'); render();
 }
 
 $('reset').addEventListener('click', () => { stopWalk(); S = restore(newState()); who = 'amira'; tab = 'ask'; toast = null; viewer = null; answering = null; drafts = {}; stick = true; busy = null; render(); });
 render();
 aiStatus().then((s) => { AI = { ...s, checked: true }; render(); });
+addEventListener('pxt:stop', stopWalk);
